@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Test télé manettes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, children's game test
+   IDEA a tiny playable run on the TV, with a status strip like a console setup screen
+   PICTURE the 3D path with Mochi, Bulle and Boxy running
+   COLOUR sky blue ground, grass green, the heroes' red, blue and orange
+   TYPE Baloo 2 for everything
+   LAYOUT full-screen 3D scene, status strip across the bottom */
+:root{color-scheme:light;--bg:#8fd3ff;--ink:#16324a;--panel:rgba(255,255,255,.86);--ok:#1f9d55;--ko:#d23c3c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:18px/1.4 "Baloo 2",system-ui,sans-serif;overflow:hidden}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+.top{position:fixed;top:max(16px,env(safe-area-inset-top,0px));left:max(3vw,16px);right:max(3vw,16px);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;pointer-events:none}
+h1{margin:0;font-size:clamp(28px,3.4vw,48px);line-height:1.05;font-weight:800;color:#fff;text-shadow:0 3px 0 #2b6ea3}
+#fps{background:var(--panel);border-radius:14px;padding:6px 16px;font-weight:800;font-size:22px;white-space:nowrap}
+.strip{position:fixed;left:max(3vw,16px);right:max(3vw,16px);bottom:max(16px,env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px}
+.pad{background:var(--panel);border-radius:16px;padding:10px 16px}
+.pad b{display:block;font-size:20px}
+.pad span{font-size:15px;overflow-wrap:anywhere}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:middle}
+#help{background:var(--panel);border-radius:16px;padding:10px 16px;font-size:15px}
+#err{position:fixed;inset:auto 16px 50% 16px;text-align:center;font-size:24px;font-weight:800;color:var(--ko)}
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div class="top"><h1>Test télé : manettes et 3D</h1><div id="fps">… images/s</div></div>
+<div class="strip" id="strip">
+  <div id="help">Appuie sur un bouton de chaque manette PS5. Croix : sauter. Croix directionnelle ou joystick gauche : changer de côté. Au clavier : flèches et espace.</div>
+</div>
+<div id="err" hidden></div>
+<script src="three.min.js"></script>
+<script>
+{
+const err=document.getElementById('err');
+if(!window.THREE){err.hidden=false;err.textContent='La 3D n\'a pas pu se charger.';}
+else start();
+function start(){
+  const canvas=document.getElementById('scene');
+  let renderer;
+  try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});}catch(e){err.hidden=false;err.textContent='WebGL indisponible : '+e.message;return;}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true;
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x8fd3ff);
+  scene.fog=new THREE.Fog(0x8fd3ff,25,60);
+  const cam=new THREE.PerspectiveCamera(55,1,.1,100);
+  cam.position.set(0,4.2,7.5);cam.lookAt(0,1,-4);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x88aa66,.75));
+  const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(4,10,6);sun.castShadow=true;scene.add(sun);
+  const LANE=1.8, TILE=4, N=16;
+  const tiles=[];
+  for(let i=0;i<N;i++){
+    const g=new THREE.Mesh(new THREE.BoxGeometry(LANE*3+.6,.4,TILE-.08),new THREE.MeshLambertMaterial({color:i%2?0x7cd35a:0x6cc24c}));
+    g.position.set(0,-.2,-i*TILE+4);g.receiveShadow=true;scene.add(g);tiles.push(g);
+    for(const s of [-1,1]){const f=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshLambertMaterial({color:[0xff7eb6,0xffe066,0xffffff][i%3]}));f.position.set(s*(LANE*1.5+.1),.15,0);g.add(f);}
+  }
+  const eyeMat=new THREE.MeshBasicMaterial({color:0x1b1b1b});
+  function eyes(parent,y,z,gap,r){for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(r,10,8),eyeMat);e.position.set(s*gap,y,z);parent.add(e);}}
+  function makeMochi(){const g=new THREE.Group();const b=new THREE.Mesh(new THREE.SphereGeometry(.6,24,18),new THREE.MeshLambertMaterial({color:0xe0284f}));b.scale.set(1.25,.85,1.1);b.position.y=.5;b.castShadow=true;g.add(b);const leaf=new THREE.Mesh(new THREE.SphereGeometry(.2,10,8),new THREE.MeshLambertMaterial({color:0x3fbf4a}));leaf.scale.set(1.4,.35,.7);leaf.position.set(.1,1.02,0);leaf.rotation.z=.4;g.add(leaf);eyes(g,.6,.62,.22,.08);return g;}
+  function makeBulle(){const g=new THREE.Group();const m=new THREE.MeshPhongMaterial({color:0x3fa9f5,transparent:true,opacity:.8,shininess:90});const b=new THREE.Mesh(new THREE.SphereGeometry(.55,24,18),m);b.position.y=.55;b.castShadow=true;g.add(b);const tip=new THREE.Mesh(new THREE.ConeGeometry(.36,.55,24),m);tip.position.y=1.2;g.add(tip);eyes(g,.6,.52,.18,.08);return g;}
+  function makeBoxy(){const g=new THREE.Group();const b=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xff8a1f}));b.position.y=.5;b.castShadow=true;g.add(b);const lid=new THREE.Mesh(new THREE.BoxGeometry(1.08,.14,1.08),new THREE.MeshLambertMaterial({color:0xffa94d}));lid.position.y=1.05;g.add(lid);eyes(g,.6,.51,.2,.08);g.userData.lid=lid;return g;}
+  const heroes=[
+    {name:'Mochi',color:'#e0284f',obj:makeMochi(),lane:0},
+    {name:'Bulle',color:'#3fa9f5',obj:makeBulle(),lane:-1},
+    {name:'Boxy',color:'#ff8a1f',obj:makeBoxy(),lane:1}];
+  heroes.forEach(h=>{h.x=h.lane*LANE;h.y=0;h.vy=0;h.prevX=0;h.prevJump=false;h.pad=null;scene.add(h.obj);h.obj.position.set(h.x,0,0);});
+  function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+  addEventListener('resize',resize);resize();
+  const keys={};
+  addEventListener('keydown',e=>{keys[e.key]=true;if(e.key.startsWith('Arrow')||e.key===' ')e.preventDefault();});
+  addEventListener('keyup',e=>{keys[e.key]=false;});
+  function input(i){
+    const pads=navigator.getGamepads?Array.from(navigator.getGamepads()).filter(Boolean):[];
+    const p=pads[i];
+    if(p){const b=p.buttons;const ax=p.axes[0]||0;
+      return {pad:p,x:(b[14]&&b[14].pressed)||ax<-.5?-1:(b[15]&&b[15].pressed)||ax>.5?1:0,jump:!!(b[0]&&b[0].pressed),pressed:b.map((v,k)=>v.pressed?k:null).filter(v=>v!==null)};}
+    if(i===0)return {pad:null,x:keys.ArrowLeft?-1:keys.ArrowRight?1:0,jump:!!keys[' '],pressed:[]};
+    return null;
+  }
+  const strip=document.getElementById('strip');
+  const helpHTML=document.getElementById('help').outerHTML;
+  let last=performance.now(),acc=0,frames=0,stripT=0,t=0;
+  const fpsEl=document.getElementById('fps');
+  function loop(now){
+    const dt=Math.min((now-last)/1000,.05);last=now;t+=dt;
+    frames++;acc+=dt;if(acc>=.5){fpsEl.textContent=Math.round(frames/acc)+' images/s';frames=0;acc=0;}
+    tiles.forEach(g=>{g.position.z+=dt*6;if(g.position.z>8)g.position.z-=N*TILE;});
+    const states=heroes.map((h,i)=>input(i));
+    heroes.forEach((h,i)=>{const s=states[i];
+      if(s){if(s.x!==0&&h.prevX===0)h.lane=Math.max(-1,Math.min(1,h.lane+s.x));h.prevX=s.x;
+        if(s.jump&&!h.prevJump&&h.y<=0.001)h.vy=7;h.prevJump=s.jump;}
+      h.vy-=18*dt;h.y=Math.max(0,h.y+h.vy*dt);if(h.y===0)h.vy=Math.max(0,h.vy);
+      h.x+=(h.lane*LANE-h.x)*Math.min(1,dt*10);
+      const hop=Math.abs(Math.sin(t*9+i))*.12;
+      h.obj.position.set(h.x,h.y+(h.y>0?0:hop),0);
+      if(h.name==='Boxy')h.obj.rotation.x=-(t*4)%(Math.PI/2)*(h.y>0?0:1)*.3;
+      if(h.name==='Mochi')h.obj.scale.set(1+(.12-hop)*.6,1-(.12-hop)*.6,1);
+      if(h.obj.userData.lid)h.obj.userData.lid.position.y=h.y>0?1.25:1.05;
+    });
+    stripT+=dt;if(stripT>.15){stripT=0;
+      const anyPad=states.some(s=>s&&s.pad);
+      if(!anyPad&&!document.getElementById('help')){strip.insertAdjacentHTML('afterbegin',helpHTML);}
+      if(anyPad&&document.getElementById('help'))document.getElementById('help').remove();
+      const boxes=strip.querySelectorAll('.pad');
+      if(boxes.length!==3){heroes.forEach((h)=>strip.insertAdjacentHTML('beforeend','<div class="pad"><b><i class="dot" style="background:'+h.color+'"></i>'+h.name+'</b><span></span><br><span></span></div>'));}
+      const bx=strip.querySelectorAll('.pad');
+      heroes.forEach((h,i)=>{const s=states[i];const sp=bx[i].querySelectorAll('span');
+        sp[0].textContent=s&&s.pad?('Manette '+(i+1)+' : '+s.pad.id.slice(0,40)):(i===0?'Clavier ou première manette':'Manette '+(i+1)+' : pas encore vue');
+        sp[1].textContent=s&&s.pressed.length?'Boutons : '+s.pressed.join(', '):'';});
+    }
+    renderer.render(scene,cam);
+    requestAnimationFrame(loop);
+  }
+  if(!navigator.getGamepads){strip.insertAdjacentHTML('beforeend','<div class="pad"><b style="color:var(--ko)">Ce navigateur ne gère pas les manettes</b></div>');}
+  requestAnimationFrame(loop);
+}
+}
+</script>
+
+</body>
+</html>
